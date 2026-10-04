@@ -1,0 +1,541 @@
+\documentclass[10pt,journal,compsoc]{IEEEtran}
+
+% --- Essential Packages ---
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{amsmath,amsfonts,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{cite}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc, backgrounds}
+
+% --- TikZ Hardware Schematic Style Setup (IEEE Standard) ---
+\tikzset{
+    hwblock/.style={
+        draw=black, thick, fill=gray!8,
+        rectangle, rounded corners=2pt,
+        minimum width=2.4cm, minimum height=1.1cm,
+        align=center, font=\footnotesize\sffamily
+    },
+    masterblock/.style={
+        draw=black, very thick, fill=gray!18,
+        rectangle, rounded corners=3pt,
+        minimum width=3.0cm, minimum height=1.2cm,
+        align=center, font=\footnotesize\bfseries\sffamily
+    },
+    memblock/.style={
+        draw=black, thick, fill=gray!12,
+        rectangle, rounded corners=1pt,
+        minimum width=2.3cm, minimum height=1.1cm,
+        align=center, font=\footnotesize\sffamily
+    },
+    cryptoblock/.style={
+        draw=black, very thick, fill=gray!5,
+        rectangle, rounded corners=2pt,
+        minimum width=3.0cm, minimum height=1.2cm,
+        align=center, font=\footnotesize\bfseries\sffamily
+    },
+    bus/.style={
+        -Latex, thick, draw=black
+    },
+    ctrl/.style={
+        -Latex, dashed, draw=black!80
+    },
+    buslabel/.style={
+        font=\scriptsize\itshape, fill=white, inner sep=1.2pt
+    }
+}
+
+% --- Title & Metadata ---
+\title{Hardware Accelerator Integration Specification for SPHINCS+ (NIST SLH-DSA) Key Generation}
+
+\author{PQC Hardware Design Group \\
+\IEEEauthorblockA{Department of Electrical and Computer Engineering}
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This document establishes the formal hardware integration specification and microarchitectural contract for an on-chip accelerator implementing the Key Generation (KeyGen) routine of the Stateless Hash-Based Digital Signature Algorithm (SLH-DSA / SPHINCS+) standardized under NIST FIPS 205. Supporting both the primary high-performance \texttt{SLH-DSA-SHAKE-128f} baseline (utilizing a unified Keccak-p[1600] permutation engine) and the alternative \texttt{SLH-DSA-SHA2-128f} configuration (FIPS 180-4), the core integrates a 35-chain Winternitz One-Time Signature (WOTS+) leaf generator, an on-the-fly combinational address (ADRS) formatter, a 560-byte dual-port scratchpad RAM, and a 48-byte Merkle tree stack. The specification outlines full ownership boundaries, register-transfer level (RTL) interfaces, synchronous command handshakes, timing budgets ($\approx$141,620 clock cycles, 1.41~ms at 100~MHz), and FPGA resource targets ($\approx$4,500 LUTs, 1 BRAM) targeting AMD Artix-7 and Intel Cyclone families.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Post-Quantum Cryptography (PQC), SPHINCS+, SLH-DSA, FIPS 205, Keccak, SHAKE256, SHA2-256, WOTS+, Merkle TreeHash, FPGA, SystemVerilog.
+\end{IEEEkeywords}
+
+% =========================================================================
+\section{Purpose and Scope}
+\IEEEPARstart{W}{ith} the standardization of post-quantum cryptographic primitives by the National Institute of Standards and Technology (NIST), state-independent hash-based digital signatures serve as a mathematically mature and conservative root of trust. Standardized under NIST FIPS 205, SLH-DSA provides existential unforgeability under chosen message attacks (EUF-CMA) based strictly on the collision and preimage resistance of standard hash functions, avoiding the structured lattice assumptions of ML-DSA.
+
+This document establishes the formal microarchitectural design contract for a standalone, memory-efficient System-on-Chip (SoC) IP core dedicated to SLH-DSA Key Generation. The accelerator comprises nine modular sub-blocks summarized in Table~\ref{tab:ip_blocks}.
+
+\begin{table}[htbp]
+\caption{Accelerator IP Block Ownership and Responsibilities}
+\label{tab:ip_blocks}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{lX}
+\toprule
+\textbf{IP Block} & \textbf{Architectural Responsibility} \\
+\midrule
+\texttt{host-wrapper} & Memory-mapped host interface (AXI4-Lite baseline). Manages CSRs, seed inputs (\texttt{SK.seed}, \texttt{SK.prf}, \texttt{PK.seed}), output latching (\texttt{PK.root}), control/status handshake, and interrupt generation. \\
+\texttt{keygen-sequencer} & Top-level Master FSM orchestrator. Drives overall KeyGen flow across 8 Merkle leaves at top Hypertree Layer 21, issues control handshakes to worker sub-FSMs, and asserts final completion. \\
+\texttt{wots-leaf-engine} & Worker Sub-FSM 1. Executes WOTS+ one-time signature generation ($35\text{ chains} \times 15\text{ steps}$), controls chain/step indexing, writes chain tops to scratchpad RAM, and drives leaf compression. \\
+\texttt{wots-scratchpad} & Dedicated dual-port on-chip RAM ($35 \times 128\text{-bit} = 560\text{ bytes}$). Port A interfaces \texttt{wots-leaf-engine} for chain top writes; Port B streams 560B directly to the hash subsystem. \\
+\texttt{tree-hash-logic} & Worker Sub-FSM 2. Implements Merkle TreeHash algorithm, manages stack pointer, detects height collisions, controls leaf push, pair popping, and parent node compression. \\
+\texttt{tree-stack-mem} & Dedicated stack storage ($3 \times 128\text{-bit} = 48\text{ bytes}$). Holds intermediate left-hand Merkle nodes and streams 32-byte node pairs directly to the hash subsystem. \\
+\texttt{adrs-formatter} & Pure combinational 256-bit ADRS wire-multiplexing unit. Assembles FIPS 205 domain addresses on-the-fly from controller state counters. \\
+\texttt{hash-serializer} & Stream serializer and input arbiter. Multiplexes seeds, ADRS, RAM/Stack payloads into compliant absorption blocks for the underlying hash core. \\
+\texttt{hash-keccak-core} & Stateless cryptographic permutation core implementing Keccak-p[1600] / SHAKE256 (with compile-time option for SHA2-256). Shared across all hash operations. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The primary FPGA integration target is the AMD/Xilinx Artix-7 (\texttt{xc7a35t} / \texttt{xc7a100t}) and Intel Cyclone IV/II families. ASIC synthesis compatibility is preserved as a downstream design goal.
+
+\subsection{Normative References}
+\begin{itemize}
+    \item NIST FIPS 205, \emph{Stateless Hash-Based Digital Signature Standard (SLH-DSA)}, Aug. 2024.
+    \item NIST FIPS 202, \emph{SHA-3 Standard: Permutation-Based Hash and Extendable-Output Functions}, Aug. 2015.
+    \item NIST FIPS 180-4, \emph{Secure Hash Standard (SHS)}, Aug. 2015.
+    \item IEEE Std 1800-2017, \emph{IEEE Standard for SystemVerilog}.
+    \item ARM IHI 0022E, \emph{AMBA AXI4-Lite Protocol Specification}.
+\end{itemize}
+
+\subsection{Non-Goals}
+\begin{itemize}
+    \item Haraka hash function variants \texttt{SHALL NOT} be supported in this IP core.
+    \item The signature-size-optimized "Slow" parameter set family (\texttt{-s}) is out of scope; the core strictly targets the "Fast" performance family (\texttt{-f}).
+    \item Signature generation (\texttt{Sign}) and verification (\texttt{Verify}) are deferred to subsequent IP releases.
+    \item Side-channel leakage mitigation (DPA/CPA masking) and physical fault injection hardening are \texttt{NOT CLAIMED} in this baseline architecture.
+\end{itemize}
+
+% =========================================================================
+\section{Configuration and Parameter Sets}
+
+\subsection{SLH-DSA Parameter Sets}
+The hardware architecture \texttt{SHALL} be parameterized to designate \textbf{\texttt{SLH-DSA-SHAKE-128f}} as the primary baseline implementation, while providing full compile-time support for \textbf{\texttt{SLH-DSA-SHA2-128f}} and retaining structural generics for scaling to Category 3 and Category 5 security levels (Table~\ref{tab:param_sets}).
+
+\begin{table*}[!t]
+\caption{SLH-DSA Parameter Sets and Hardware Sizing Comparison}
+\label{tab:param_sets}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabularx}{\textwidth}{l X c c c c c c c}
+\toprule
+\textbf{Parameter Set} & \textbf{Hash Function Core} & \textbf{Security Category} & \textbf{$n$ (bytes)} & \textbf{$h$ (total)} & \textbf{$d$ (layers)} & \textbf{$h'$ (sub-tree)} & \textbf{$w$} & \textbf{$len$} \\
+\midrule
+\textbf{SLH-DSA-SHAKE-128f} (Target) & SHAKE256 (Keccak-p[1600]) & Category 1 & \textbf{16} & \textbf{66} & \textbf{22} & \textbf{3} & \textbf{16} & \textbf{35} \\
+\textbf{SLH-DSA-SHA2-128f} (Alternative) & SHA2-256 (FIPS 180-4) & Category 1 & 16 & 66 & 22 & 3 & 16 & 35 \\
+\textbf{SLH-DSA-192f} (Scalable) & SHA2 / SHAKE & Category 3 & 24 & 66 & 22 & 3 & 16 & 51 \\
+\textbf{SLH-DSA-256f} (Scalable) & SHA2 / SHAKE & Category 5 & 32 & 68 & 17 & 4 & 16 & 67 \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Memory Dimensions and Representations}
+\begin{itemize}
+    \item \textbf{Baseline Data Width ($n$):} All secret seeds, public seeds, hash outputs, and node hashes represent 128-bit blocks ($n = 16\text{ bytes}$).
+    \item \textbf{Byte and Bit Ordering:} Vector serialization and ADRS fields \texttt{SHALL} strictly adhere to the big-endian format prescribed by NIST FIPS 205.
+    \item \textbf{WOTS Scratchpad RAM:} Sized at exactly $35 \times 16\text{ bytes} = 560\text{ bytes}$ for baseline 128f. Implemented as an independent Dual-Port Block RAM (or Distributed LUTRAM). Port A is dedicated to sequential writes by \texttt{wots-leaf-engine}, while Port B is connected directly to \texttt{hash-serializer} for bulk leaf compression.
+    \item \textbf{Tree Stack Memory:} For sub-tree height $h'=3$, the stack depth requires at most 3 elements ($3 \times 16\text{ bytes} = 48\text{ bytes}$). Realized entirely via 128-bit flip-flop registers equipped with 3-bit height tags.
+\end{itemize}
+
+% =========================================================================
+\section{Top-Level Architecture and Schematic}
+Fig.~\ref{fig:top_architecture} illustrates the hardware microarchitecture, highlighting the structural separation between hierarchical control FSMs and dedicated memory datapaths.
+
+\begin{figure*}[!t]
+\centering
+\resizebox{0.98\textwidth}{!}{%
+\begin{tikzpicture}[x=1cm, y=1cm, node distance=0.8cm]
+
+    % --- External Host ---
+    \node[hwblock, minimum width=2.4cm, fill=white] (host) at (0, 4.8) {Host SoC / Processor\\(RISC-V / ARM)};
+    
+    % --- Host Wrapper ---
+    \node[hwblock, minimum width=2.5cm, right=1.6cm of host] (axi) {AXI4-Lite Slave\\\& CSR Registers};
+    
+    % --- KeyGen Sequencer (Master) ---
+    \node[masterblock, minimum width=3.0cm, right=2.2cm of axi] (keygen) {KeyGen Sequencer\\(Master FSM, Layer 21)};
+    
+    % --- WOTS Leaf Engine & RAM ---
+    \node[hwblock, minimum width=2.6cm, right=2.4cm of keygen] (wots) {WOTS+ Leaf Engine\\(Sub-FSM: 35 ch $\times$ 15 st)};
+    \node[memblock, minimum width=2.3cm, right=1.8cm of wots] (wotsram) {WOTS Scratchpad\\Dual-Port RAM\\(35 $\times$ 128b = 560B)};
+    
+    % --- ADRS Formatter ---
+    \node[hwblock, minimum width=2.8cm, below=1.5cm of keygen] (adrs) {ADRS Formatter\\(256-bit Mux Unit)};
+    
+    % --- TreeHash Logic & Stack ---
+    \node[hwblock, minimum width=2.6cm, below=1.5cm of wots] (tree) {TreeHash \& Stack Logic\\(Sub-FSM: Height 3)};
+    \node[memblock, minimum width=2.3cm, right=1.8cm of tree] (treestack) {Tree Stack Memory\\(3 $\times$ 128b = 48B)};
+    
+    % --- Hash Subsystem ---
+    \node[hwblock, below=1.5cm of adrs, minimum width=2.8cm] (serializer) {Hash Stream Serializer\\(Arbiter \& Formatter)};
+    \node[cryptoblock, minimum width=3.0cm] (hashcore) at (tree |- serializer) {Unified Hash Core\\SHAKE256 / SHA2-256};
+
+    % --- Host to AXI ---
+    \draw[bus] (host) -- node[buslabel, above] {AXI4-Lite} (axi);
+    
+    % --- AXI <-> KeyGen Sequencer (Bidirectional) ---
+    \draw[bus] ($(axi.east)+(0,0.22)$) -- node[buslabel, above] {Seeds \& Start} ($(keygen.west)+(0,0.22)$);
+    \draw[bus] ($(keygen.west)+(0,-0.22)$) -- node[buslabel, below, pos=0.42] {PK.root (16B) \& Done} ($(axi.east)+(0,-0.22)$);
+    
+    % --- KeyGen <-> WOTS Leaf Engine (Bidirectional Handshake) ---
+    \draw[ctrl] ($(keygen.east)+(0,0.2)$) -- node[buslabel, above] {Gen Leaf $0..7$} ($(wots.west)+(0,0.2)$);
+    \draw[ctrl] ($(wots.west)+(0,-0.2)$) -- node[buslabel, below] {Leaf Done (16B)} ($(keygen.east)+(0,-0.2)$);
+
+    % --- KeyGen to ADRS Formatter ---
+    \draw[ctrl] (keygen) -- node[buslabel, right] {Mode, Layer} (adrs);
+    
+    % --- KeyGen <-> TreeHash Logic (Bidirectional Handshake) ---
+    \draw[ctrl] ($(keygen.south)+(0.7,0)$) -- ++(0,-0.5) -| node[buslabel, pos=0.35, above] {Trigger TreeHash} ($(tree.north)+(-0.7,0)$);
+    \draw[ctrl] ($(tree.north)+(0,0)$) -- ++(0,0.4) -| node[buslabel, pos=0.35, below] {Root Done (16B)} ($(keygen.south)+(1.35,0)$);
+
+    % --- Worker to Memories (Control Path Only) ---
+    \draw[ctrl] (wots) -- node[buslabel, above] {Addr \& WE} (wotsram);
+    \draw[ctrl] (tree) -- node[buslabel, above] {Push / Pop} (treestack);
+
+    % --- Datapath Connections ---
+    \draw[bus] (adrs) -- node[buslabel, right] {ADRS 256b} (serializer);
+    \draw[bus] (serializer) -- node[buslabel, above] {Block (136B / 64B)} (hashcore);
+    
+    % Hash Core Status to Tree Unit (Control)
+    \draw[ctrl] (hashcore.north) -- node[buslabel, right] {Hash Done} (tree.south);
+
+    % Tree Stack directly to Serializer (Read Datapath)
+    \draw[bus] ($(treestack.south)+(-0.3,0)$) -- ($(treestack.south |- serializer.south)+(-0.3,-0.5)$) -| node[buslabel, pos=0.4, above] {Read Stack 32B} ($(serializer.south)+(0.4,0)$);
+
+    % RAM Stream directly to Serializer (Read Datapath: Port B)
+    \draw[bus] ($(wotsram.east)+(0,0.2)$) -- ($(wotsram.east)+(1.3,0.2)$) coordinate (wots_stream) |- ($(serializer.south)+(-0.4,-0.95)$) -- ($(serializer.south)+(-0.4,0)$)
+        node[buslabel, pos=0.32, below] {Stream 560B Tops (Port B)};
+
+    % Hash Core Output directly to Memories (Write Datapath: 16B Digest)
+    \draw[bus] (hashcore.east) -| node[buslabel, pos=0.72, right] {Digest (16B) Write} ($(wotsram.east)+(0.6,-0.2)$) -- ($(wotsram.east)+(0,-0.2)$);
+    
+    % Branch into Tree Stack Memory (Write Datapath)
+    \draw[bus] ($(treestack.east)+(0.6,0)$) -- (treestack.east);
+
+    % Boundary box
+    \begin{scope}[on background layer]
+        \draw[dashed, thick, color=black!60, rounded corners=6pt] 
+            ($(axi.north west)+(-0.35,0.65)$) rectangle ($(wots_stream |- serializer.south)+(0.6,-1.35)$);
+        \node[font=\scriptsize\bfseries\sffamily, anchor=north west] at ($(axi.north west)+(-0.25,0.6)$) 
+            {SPHINCS+ KeyGen Hardware IP Core (Top-Level Boundary)};
+    \end{scope}
+
+\end{tikzpicture}%
+}
+\caption{Top-level hardware architecture of the proposed SLH-DSA KeyGen accelerator, delineating the Master-Worker FSM hierarchy, combinational ADRS generator, dedicated dual-port memory paths, and the unified cryptographic hash engine (supporting SHAKE256 and SHA2-256).}
+\label{fig:top_architecture}
+\end{figure*}
+
+\subsection{Architectural Ownership Matrix}
+To eliminate architectural ambiguity, operational responsibilities are partitioned strictly:
+\begin{enumerate}
+    \item \textbf{\texttt{keygen-sequencer} owns global schedule:}
+    Maintains the Merkle leaf generation loop index ($leaf\_idx \in [0, 7]$) and fixed coordinates ($layer = 21, tree\_addr = 0$). Controls invocation sequencing between leaf creation and tree reduction. It \texttt{SHALL NOT} manage internal chain/step counters or micro-address generation.
+    \item \textbf{\texttt{wots-leaf-engine} owns WOTS+ transformations:}
+    Maintains chain index ($chain\_idx \in [0, 34]$) and hash step index ($step\_idx \in [0, 14]$). Controls write transactions into \texttt{wots-scratchpad} via Port A (drives address and write-enable; 16-byte chain top payload is routed directly from the hash core), drives ADRS sub-types (\texttt{WOTSPRF}, \texttt{WOTS\_HASH}, \texttt{WOTSPK}), and returns \texttt{leaf\_done} with the 16-byte leaf digest.
+    \item \textbf{\texttt{tree-hash-logic} owns Merkle tree reduction:}
+    Maintains stack pointer (\texttt{stack\_ptr[1:0]}) and height tags (\texttt{stack\_height[0..2]}). Evaluates height collision rules between incoming nodes and stack top, receives \texttt{hash\_done} to advance FSM states, issues push/pop control to \texttt{tree-stack-mem} (16-byte node payload is routed directly from the hash core), controls node pair extraction from \texttt{tree-stack-mem}, and latches the final root digest (\texttt{PK.root}).
+    \item \textbf{\texttt{adrs-formatter} owns big-endian domain packing:}
+    Provides combinational multiplexing for Layer, Tree, Type, and Words 4--7. Contains zero state flip-flops.
+    \item \textbf{\texttt{hash-serializer} owns data formatting and arbitration:}
+    Arbitrates input requests from \texttt{wots-scratchpad}, \texttt{tree-stack-mem}, and seed buffers into compliant absorption blocks ($r = 136\text{ B}$ for SHAKE256; $r = 64\text{ B}$ for SHA2-256). Guarantees mutual exclusion: WOTS chaining and TreeHash compression \texttt{SHALL NEVER} collide.
+    \item \textbf{\texttt{hash-keccak-core} / \texttt{sha256-core} owns cryptographic permutation:}
+    Executes the underlying mathematical algorithm statelessly without inferring higher-level SPHINCS+ context.
+\end{enumerate}
+
+% =========================================================================
+\section{Functional Requirements}
+The accelerator integration contract enforces the normative requirements in Table~\ref{tab:func_reqs}.
+
+\begin{table}[htbp]
+\caption{Functional Requirements Matrix}
+\label{tab:func_reqs}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{p{2.3cm} X}
+\toprule
+\textbf{Requirement ID} & \textbf{Normative Requirement Statement} \\
+\midrule
+\texttt{KGN-FUNC-001} & The accelerator \texttt{SHALL} generate valid Public Key ($\text{PK.seed} \parallel \text{PK.root}$, 32~B) and Secret Key ($\text{SK.seed} \parallel \text{SK.prf} \parallel \text{PK.seed} \parallel \text{PK.root}$, 64~B) strictly compliant with NIST FIPS 205 Section 9.1 (\texttt{slh\_keygen}). \\
+\texttt{KGN-FUNC-002} & Top-layer Merkle tree generation \texttt{SHALL} execute at layer index $d-1 = 21$ and tree address 0. \\
+\texttt{KGN-FUNC-003} & The accelerator \texttt{SHALL} evaluate exactly 8 Merkle leaf nodes ($leaf\_idx = 0 \dots 7$), where each leaf corresponds to a dedicated 35-chain WOTS+ public key. \\
+\texttt{KGN-FUNC-004} & Each WOTS+ leaf computation \texttt{SHALL} perform: (1) 35 PRF evaluations for $sk_0 \dots sk_{34}$; (2) $35 \times 15 = 525$ chain hash steps; (3) 1 WOTSPK compression absorbing 608 bytes ($16\text{B } PK.seed + 32\text{B } ADRS + 560\text{B } RAM$) to yield a 16-byte leaf. \\
+\texttt{KGN-FUNC-005} & Intermediate chain tops ($35 \times 16\text{ bytes}$) \texttt{SHALL} be buffered in \texttt{wots-scratchpad} and streamed directly to \texttt{hash-serializer} without traversing general-purpose registers. \\
+\texttt{KGN-FUNC-006} & Merkle tree reduction \texttt{SHALL} execute on-the-fly via \texttt{tree-hash-logic} utilizing a 3-entry stack. At no point \texttt{SHALL} more than 3 intermediate node hashes be retained concurrently. \\
+\texttt{KGN-FUNC-007} & A unified hash core \texttt{SHALL} be shared across all cryptographic evaluations: PRF ($48\text{B}$ in), WOTS Hash ($64\text{B}$ in), WOTSPK ($608\text{B}$ in), and TreeHash ($80\text{B}$ in). \\
+\texttt{KGN-FUNC-008} & ADRS generation \texttt{SHALL} be purely combinational, presenting the packed 256-bit big-endian address vector synchronously within the cycle requested. \\
+\texttt{KGN-FUNC-009} & Input seed vectors (\texttt{SK.seed}, \texttt{SK.prf}, \texttt{PK.seed}) \texttt{SHALL} remain stable and protected within dedicated ingress buffers throughout KeyGen. \\
+\texttt{KGN-FUNC-010} & Upon completion, \texttt{PK.root} (16 bytes) \texttt{SHALL} be latched into accessible status registers and an interrupt pulse (\texttt{irq\_done}) \texttt{SHALL} be asserted. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =========================================================================
+\section{Internal Command and Handshake Contract}
+Inter-module communication between the Master FSM (\texttt{keygen-sequencer}) and Worker Sub-FSMs adheres to a strict synchronous request-acknowledge handshake protocol:
+
+\begin{center}
+\begin{tikzpicture}[scale=0.88, every node/.style={transform shape}]
+    % Lifelines
+    \draw[thick] (0,0) -- (0,-3.4);
+    \draw[thick] (4.5,0) -- (4.5,-3.4);
+    
+    % Entity headers
+    \node[draw, thick, fill=gray!15, minimum width=2.2cm, minimum height=0.6cm, font=\scriptsize\bfseries\sffamily] at (0,0.3) {Master FSM};
+    \node[draw, thick, fill=gray!15, minimum width=2.2cm, minimum height=0.6cm, font=\scriptsize\bfseries\sffamily] at (4.5,0.3) {Worker Sub-FSM};
+    
+    % Messages
+    \draw[-Latex, thick] (0,-0.5) -- node[above, font=\scriptsize\sffamily] {\texttt{cmd\_start} (req)} (4.5,-0.5);
+    \draw[-Latex, thick] (0,-0.95) -- node[above, font=\scriptsize\sffamily] {\texttt{cmd\_params [leaf, mode]}} (4.5,-0.95);
+    
+    \draw[-Latex, thick, dashed] (4.5,-1.5) -- node[above, font=\scriptsize\sffamily] {\texttt{cmd\_busy} (ack)} (0,-1.5);
+    
+    \node[font=\scriptsize\itshape\sffamily, fill=white, draw=black!30, rounded corners=2pt, inner sep=2pt] at (2.25,-2.1) {Cryptographic Computation Loop};
+    
+    \draw[-Latex, thick] (4.5,-2.7) -- node[above, font=\scriptsize\sffamily] {\texttt{cmd\_done} (1-cycle pulse)} (0,-2.7);
+    \draw[-Latex, thick] (4.5,-3.15) -- node[below, font=\scriptsize\sffamily] {\texttt{cmd\_data [16B digest]}} (0,-3.15);
+\end{tikzpicture}
+\end{center}
+
+\subsection{Handshake Rules}
+Table~\ref{tab:cmd_rules} specifies the normative handshake rules governing control transactions.
+
+\begin{table}[htbp]
+\caption{Internal Command Handshake Rules}
+\label{tab:cmd_rules}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{p{2.3cm} X}
+\toprule
+\textbf{Rule ID} & \textbf{Normative Handshake Statement} \\
+\midrule
+\texttt{KGN-CMD-001} & \texttt{cmd\_start} \texttt{SHALL} be asserted only when the target worker asserts \texttt{cmd\_ready} (or when \texttt{cmd\_busy} is Low). \\
+\texttt{KGN-CMD-002} & Parameter signals (\texttt{leaf\_idx}, \texttt{mode\_sel}, \texttt{node\_in}) \texttt{SHALL} remain stable on all cycles where \texttt{cmd\_start} is High. \\
+\texttt{KGN-CMD-003} & \texttt{keygen-sequencer} \texttt{SHALL NOT} issue a new command until the currently active worker returns \texttt{cmd\_done} or an error trap occurs. \\
+\texttt{KGN-CMD-004} & \texttt{cmd\_done} \texttt{SHALL} be a single-cycle pulse accompanied by valid output data (\texttt{leaf\_out} or \texttt{root\_out}). \\
+\texttt{KGN-CMD-005} & The hash arbiter \texttt{SHALL} guarantee atomic multi-block absorb sequences for \texttt{WOTSPK} (5 blocks $\times 136\text{B}$) without interleaving single-block hash requests. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =========================================================================
+\section{Compute Engine Adaptation and Memory Datapath}
+
+\subsection{Hash Subsystem Adapter (\texttt{hash-serializer})}
+The serializer interfaces between variable-length memory sources and the fixed-rate cryptographic engine:
+\begin{itemize}
+    \item \textbf{Absorb Rate ($r$):} 1088 bits = 136 bytes for SHAKE256 (Keccak-p[1600]); 512 bits = 64 bytes for SHA2-256 (FIPS 180-4).
+    \item \textbf{Domain Padding:} Implements SHAKE256 domain suffix \texttt{0x1F} with \texttt{pad10*1} per FIPS 202.
+    \item \textbf{Absorption Sizing:}
+    \begin{itemize}
+        \item \emph{PRF Mode ($48\text{ B}$):} Absorbs 16~B $\text{SK.seed} + 32\text{ B ADRS}$ within 1 block.
+        \item \emph{Chain Step ($64\text{ B}$):} Absorbs 16~B $\text{PK.seed} + 32\text{ B ADRS} + 16\text{ B } C_s$ within 1 block.
+        \item \emph{TreeHash Step ($80\text{ B}$):} Absorbs 16~B $\text{PK.seed} + 32\text{ B ADRS} + 16\text{ B Left} + 16\text{ B Right}$ within 1 block.
+        \item \emph{Leaf Compression ($608\text{ B}$):} Absorbs 16~B $\text{PK.seed} + 32\text{ B ADRS} + 560\text{ B RAM}$ across $\lceil 608 / 136 \rceil = 5$ consecutive blocks.
+    \end{itemize}
+\end{itemize}
+
+\subsection{WOTS Scratchpad Memory Adapter}
+\begin{itemize}
+    \item \textbf{Port A (Write/Control):} Synchronous 128-bit write port addressed by \texttt{wots-leaf-engine} ($0 \dots 34$). Latches each 16-byte chain top upon completion of step 14.
+    \item \textbf{Port B (Read/Stream):} Synchronous 128-bit read port governed by \texttt{hash-serializer}. Streams $35 \times 128$-bit words sequentially into the hash core during \texttt{WOTSPK} compression.
+\end{itemize}
+
+\subsection{Tree Stack Memory Adapter}
+Realized as a register file of $3 \times 128$-bit registers (\texttt{stack\_mem[0..2]}), 2-bit pointer (\texttt{stack\_ptr}), and three 3-bit tags (\texttt{stack\_height[0..2]}):
+\begin{itemize}
+    \item \textbf{PUSH Rule:} If $\texttt{stack\_ptr} == 0$ or incoming height $\neq \texttt{stack\_height[stack\_ptr-1]}$, the core latches node and height, and increments \texttt{stack\_ptr}.
+    \item \textbf{POP / Reduce Rule:} If incoming height $== \texttt{stack\_height[stack\_ptr-1]}$, the core pops $\text{Left} = \texttt{stack\_mem[stack\_ptr-1]}$, assigns $\text{Right} = \text{new\_node}$, decrements \texttt{stack\_ptr}, and triggers a \texttt{HASHTREE} step.
+\end{itemize}
+
+% =========================================================================
+\section{Host Interface and Memory Map}
+The accelerator exposes word-aligned 32-bit registers via an AXI4-Lite slave wrapper (Table~\ref{tab:csr_map}).
+
+\begin{table}[htbp]
+\caption{AXI4-Lite Control, Status, and Seed Address Map}
+\label{tab:csr_map}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{l l c c X}
+\toprule
+\textbf{Offset} & \textbf{Register} & \textbf{Acc.} & \textbf{Reset} & \textbf{Field Description} \\
+\midrule
+\texttt{0x000} & \texttt{CTRL\_REG} & R/W & \texttt{0x00} & Bit 0: \texttt{START}; Bit 1: \texttt{AUTO\_SEED}; Bit 2: \texttt{IE}. \\
+\texttt{0x004} & \texttt{STATUS\_REG} & RO & \texttt{0x00} & Bit 0: \texttt{BUSY}; Bit 1: \texttt{DONE}; Bit 2: \texttt{ERROR}. \\
+\texttt{0x010-1C} & \texttt{SK\_SEED} & WO & \texttt{0x00} & 16-byte secret seed \texttt{SK.seed} (Write-Only). \\
+\texttt{0x020-2C} & \texttt{SK\_PRF} & WO & \texttt{0x00} & 16-byte PRF key \texttt{SK.prf} (Write-Only). \\
+\texttt{0x030-3C} & \texttt{PK\_SEED} & R/W & \texttt{0x00} & 16-byte public seed \texttt{PK.seed}. \\
+\texttt{0x040-4C} & \texttt{PK\_ROOT} & RO & \texttt{0x00} & 16-byte output root digest \texttt{PK.root}. \\
+\texttt{0x050} & \texttt{CYCLE\_CNT} & RO & \texttt{0x00} & 32-bit execution benchmark counter. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =========================================================================
+\section{Clock, Reset, CDC, and RDC}
+Table~\ref{tab:clk_rules} specifies clocking, reset, and domain crossing rules.
+
+\begin{table}[htbp]
+\caption{Clock and Reset Architecture Requirements}
+\label{tab:clk_rules}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{p{2.3cm} X}
+\toprule
+\textbf{Requirement ID} & \textbf{Normative Requirement Statement} \\
+\midrule
+\texttt{KGN-CLK-001} & The KeyGen accelerator core \texttt{SHALL} operate synchronously within a single primary clock domain (\texttt{clk}) to maximize routing efficiency on cost-effective FPGAs. \\
+\texttt{KGN-RST-001} & The reset signal (\texttt{rst\_n}) \texttt{SHALL} be asynchronous active-low. Internal deassertion \texttt{MUST} be synchronized to the rising edge of \texttt{clk}. \\
+\texttt{KGN-CDC-001} & If an asynchronous host bus is integrated, standard 2-FF synchronizers or asynchronous FIFOs \texttt{SHALL} be isolated entirely within \texttt{host-wrapper}. \\
+\texttt{KGN-CLK-002} & False-path and multicycle constraints \texttt{SHALL NOT} be applied to functional control or datapath registers without formal timing exception review. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =========================================================================
+\section{Performance, Latency, and Resource Budgets}
+
+\subsection{Execution Latency Breakdown}
+Table~\ref{tab:latency} details the clock cycle budget assuming a round-based Keccak-p[1600] implementation requiring 24 cycles per permutation.
+
+\begin{table}[htbp]
+\caption{KeyGen Operation Count and Latency Budget}
+\label{tab:latency}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{X p{1.7cm} r r}
+\toprule
+\textbf{Cryptographic Step} & \textbf{Input Sizing} & \textbf{Calls} & \textbf{Cycles} \\
+\midrule
+WOTS+ PRF ($sk_i$ gen.) & 48 B (1 block) & 280 & 8,400 \\
+WOTS+ Chain Hashing & 64 B (1 block) & 4,200 & 130,200 \\
+WOTSPK Compression & 608 B (5 blocks) & 8 & 1,296 \\
+Merkle Node Reduction & 80 B (1 block) & 7 & 224 \\
+Sequencer Overhead & FSM handshakes & -- & 1,500 \\
+\midrule
+\textbf{Total KeyGen Latency} & -- & \textbf{4,495} & $\approx \mathbf{141,620}$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+At $f_{\text{max}} = 100\text{ MHz}$, total execution time is approximately \textbf{1.41~ms}; at $f_{\text{max}} = 150\text{ MHz}$, execution concludes in \textbf{0.94~ms}.
+
+\subsection{FPGA Resource Estimation}
+Table~\ref{tab:resources} summarizes estimated post-synthesis utilization for an AMD Artix-7 (\texttt{xc7a35ticsg324-1L}) target device.
+
+\begin{table}[htbp]
+\caption{FPGA Resource Utilization Budget (AMD Artix-7)}
+\label{tab:resources}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{X c c r}
+\toprule
+\textbf{Resource Type} & \textbf{Budget / Usage} & \textbf{Target Capacity} & \textbf{Ratio} \\
+\midrule
+\textbf{Slice LUTs} & $\approx 4,500$ & 20,800 & $\approx 21.6\%$ \\
+\textbf{Slice Registers (FFs)} & $\approx 2,800$ & 41,600 & $\approx 6.7\%$ \\
+\textbf{Block RAM (BRAM36K)} & \textbf{1.0} (560B RAM) & 50 & $\mathbf{2.0\%}$ \\
+\textbf{DSP48E1 Slices} & \textbf{0} & 90 & $\mathbf{0.0\%}$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =========================================================================
+\section{Security and Hardening Requirements}
+Table~\ref{tab:sec_reqs} delineates the security policy enforced by the core.
+
+\begin{table}[htbp]
+\caption{Security and Hardening Requirements Matrix}
+\label{tab:sec_reqs}
+\centering
+\footnotesize
+\begin{tabularx}{\columnwidth}{p{2.3cm} X}
+\toprule
+\textbf{Requirement ID} & \textbf{Normative Requirement Statement} \\
+\midrule
+\texttt{KGN-SEC-001} & \textbf{Zeroization Policy:} All secret-bearing registers and memory slots (\texttt{SK.seed}, \texttt{SK.prf}, \texttt{wots-scratchpad}) \texttt{MUST} be zeroized synchronously upon assertion of \texttt{rst\_n} or explicit abort. \\
+\texttt{KGN-SEC-002} & \textbf{Readback Protection:} Registers containing secret seeds \texttt{SHALL} be strictly write-only; host read accesses unconditionally return zero (\texttt{0x00000000}). \\
+\texttt{KGN-SEC-003} & \textbf{Uninitialized State Containment:} The datapath \texttt{SHALL NOT} release, absorb, or combine registers whose valid flag has not been asserted by the controlling FSM. \\
+\texttt{KGN-SEC-004} & \textbf{Fault Integrity:} If an illegal state transition occurs, the sequencer \texttt{SHALL} latch an error flag in \texttt{STATUS\_REG[2]}, abort the hash pipeline, and invalidate all output registers. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =========================================================================
+\section{Verification and Traceability}
+Verification closure requires bit-level equivalence against the NIST FIPS 205 reference software model:
+\begin{enumerate}\setlength{\itemsep}{1.5pt}\setlength{\parsep}{0pt}\setlength{\parskip}{0pt}
+    \item \textbf{Golden Reference:} Output identity validated against official NIST reference software (\texttt{sphincs-shake-128f-simple}).
+    \item \textbf{Unit Tests:} Independent verification for \texttt{hash-keccak-core} (NIST FIPS 202 KAT vectors), \texttt{adrs-formatter} (big-endian bit slicing against C traces), and \texttt{wots-leaf-engine} (comparison against \texttt{wots\_gen\_leaf()}).
+    \item \textbf{End-to-End Self-Checking Testbench:} Injects standard NIST Known Answer Test (KAT) seeds:
+    \begin{itemize}\setlength{\itemsep}{1pt}\setlength{\parsep}{0pt}\setlength{\parskip}{0pt}
+        \item \texttt{SK.seed}: {\scriptsize\texttt{0x000102030405060708090A0B0C0D0E0F}}
+        \item \texttt{SK.prf}:  {\scriptsize\texttt{0x101112131415161718191A1B1C1D1E1F}}
+        \item \texttt{PK.seed}: {\scriptsize\texttt{0x202122232425262728292A2B2C2D2E2F}}
+    \end{itemize}
+    Monitors \texttt{irq\_done}, reads \texttt{PK\_ROOT}, and verifies bit-exact convergence against golden \texttt{PK.root}.
+\end{enumerate}
+
+% =========================================================================
+\section{Implementation and Signoff Gates}
+Prior to tapeout or bitstream generation, the design deliverables \texttt{SHALL} include:
+\begin{itemize}\setlength{\itemsep}{1.5pt}\setlength{\parsep}{0pt}\setlength{\parskip}{0pt}
+    \item Synthesizable SystemVerilog RTL compliant with IEEE Std 1800-2017.
+    \item Full requirements-to-test traceability matrix mapping all \texttt{KGN-FUNC-*} and \texttt{KGN-SEC-*} items.
+    \item Zero-error Lint report (SpyGlass / Verilator) under strict linting rules.
+    \item Clock-Domain Crossing (CDC) and Reset-Domain Crossing (RDC) signoff reports.
+    \item Static Timing Analysis (STA) report proving closure at target frequency ($f_{\text{max}} \ge 100\text{ MHz}$) across worst-case operating corners.
+    \item Reproducible simulation scripts supporting Vivado Simulator and Verilator.
+\end{itemize}
+
+% =========================================================================
+\section{Open Design Decisions}
+Table~\ref{tab:open_decisions} logs unresolved design trade-offs and proposed RTL solutions.
+
+\begin{table}[htbp]
+\caption{Open Design Decisions}
+\label{tab:open_decisions}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabularx}{\columnwidth}{@{}l >{\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}X c@{}}
+\toprule
+\textbf{Decision ID} & \textbf{Design Item} & \textbf{Proposed Architecture} & \textbf{Status} \\
+\midrule
+\texttt{KGN-OPN-001} & Host Bus Interface & Baseline is AXI4-Lite 32-bit. APB3 wrapper maintained as compile-time option. & \texttt{TBD} \\
+\texttt{KGN-OPN-002} & Internal Arbiter Interconnect & Dedicated valid/ready streaming channel rather than full AXI4-Stream to save $\approx$300 LUTs. & \texttt{TBD} \\
+\texttt{KGN-OPN-003} & SHA2 vs SHAKE Core Binding & Hardware package parameters will select between \texttt{keccak\_core.sv} and \texttt{sha256\_core.sv} at top elaboration. & \texttt{TBD} \\
+\texttt{KGN-OPN-004} & TRNG Hard IP Inclusion & External seed injection via AXI4-Lite is baseline; ring-oscillator TRNG hook reserved. & \texttt{TBD} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Conclusion}
+This integration specification establishes an unambiguous architectural contract for implementing an area-efficient SLH-DSA KeyGen accelerator compliant with NIST FIPS 205, supporting both SHAKE256 and SHA2-256 hash primitives.
+
+\bibliographystyle{IEEEtran}
+\begin{thebibliography}{1}
+\bibitem{fips205}
+National Institute of Standards and Technology, \emph{Stateless Hash-Based Digital Signature Standard}, FIPS PUB 205, Aug. 2024.
+\bibitem{fips202}
+National Institute of Standards and Technology, \emph{SHA-3 Standard: Permutation-Based Hash and Extendable-Output Functions}, FIPS PUB 202, Aug. 2015.
+\bibitem{fips1804}
+National Institute of Standards and Technology, \emph{Secure Hash Standard (SHS)}, FIPS PUB 180-4, Aug. 2015.
+\bibitem{sphincsplus}
+J.-P. Aumasson \emph{et al.}, ``SPHINCS+: Submission to the NIST Post-Quantum Cryptography Standardization Process,'' 2020.
+\bibitem{axi4lite}
+ARM, \emph{AMBA AXI and ACE Protocol Specification (AXI4-Lite)}, ARM IHI 0022E, 2013.
+\end{thebibliography}
+
+\end{document}

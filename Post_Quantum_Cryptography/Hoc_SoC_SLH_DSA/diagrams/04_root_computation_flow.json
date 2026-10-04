@@ -1,0 +1,81 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Chi tiết luồng tính toán Top-Tree Root (merkle_gen_root)",
+    "quality_profile": "showcase"
+  },
+  "lanes": [
+    { "id": "merkle_lane", "label": "Điều phối Cây Merkle" },
+    { "id": "leaf_lane", "label": "Sinh lá WOTS+ (Leaf Gen)" },
+    { "id": "hash_lane", "label": "Khối băm SHAKE256 & Nén" }
+  ],
+  "phases": [
+    { "id": "p_tree", "label": "1. Khởi tạo & Duyệt cây", "fromCol": 0, "toCol": 1 },
+    { "id": "p_leaf", "label": "2. Sinh lá & Chuỗi WOTS+", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "p_merge", "label": "3. Kết hợp Nút & Xuất Root", "fromCol": 4, "toCol": 5, "variant": "dashed" }
+  ],
+  "groups": [
+    { "id": "g_tree", "label": "Duyệt cây Merkle qua Stack", "lane": "merkle_lane", "fromCol": 0, "toCol": 1 },
+    { "id": "g_leaf", "label": "Khởi đầu chuỗi bí mật", "lane": "leaf_lane", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "g_merge", "label": "Kết hợp phân cấp nút cây", "lane": "merkle_lane", "fromCol": 4, "toCol": 5, "variant": "security" }
+  ],
+  "mainPath": [
+    "root_mgr",
+    "treehash",
+    "wots_leaf",
+    "prf_addr",
+    "wots_chain",
+    "wots_comp",
+    "combine_node",
+    "root_out"
+  ],
+  "nodes": [
+    { "id": "root_mgr", "lane": "merkle_lane", "col": 0, "type": "backend", "label": "merkle_gen_root", "sublabel": "Điều phối sinh top-tree", "tag": "Layer 21", "width": 140 },
+    { "id": "treehash", "lane": "merkle_lane", "col": 1, "type": "backend", "label": "treehashx1", "sublabel": "Duyệt 8 lá (H=3) qua stack", "tag": "8 Lá WOTS", "width": 140 },
+    { "id": "wots_leaf", "lane": "leaf_lane", "col": 2, "type": "backend", "label": "wots_gen_leafx1", "sublabel": "Sinh từng lá WOTS (0..7)", "tag": "35 Chuỗi", "width": 140 },
+    { "id": "prf_addr", "lane": "leaf_lane", "col": 3, "type": "security", "label": "prf_addr", "sublabel": "Sinh 35 giá trị đầu chuỗi", "tag": "35x 16B", "width": 140 },
+    { "id": "wots_chain", "lane": "hash_lane", "col": 3, "type": "messagebus", "label": "Lặp thash chuỗi", "sublabel": "35 chuỗi x 15 bước băm", "tag": "Chaining", "width": 140 },
+    { "id": "wots_comp", "lane": "hash_lane", "col": 4, "type": "database", "label": "thash nén WOTS PK", "sublabel": "560B ngọn chuỗi -> 1 lá 16B", "tag": "Leaf Node", "width": 140 },
+    { "id": "combine_node", "lane": "merkle_lane", "col": 4, "type": "security", "label": "thash kết hợp nút", "sublabel": "Nén nút trái và phải", "tag": "Stack Merge", "width": 140 },
+    { "id": "root_out", "lane": "merkle_lane", "col": 5, "type": "frontend", "label": "PK.root", "sublabel": "Gốc cây trên cùng (16B)", "tag": "Root Output", "width": 140 }
+  ],
+  "edges": [
+    { "id": "e_mgr_th", "from": "root_mgr", "to": "treehash", "label": "duyệt cây", "variant": "default" },
+    { "id": "e_th_leaf", "from": "treehash", "to": "wots_leaf", "label": "gọi từng lá", "variant": "emphasis" },
+    { "id": "e_leaf_prf", "from": "wots_leaf", "to": "prf_addr", "label": "sinh seed chuỗi", "variant": "security" },
+    { "id": "e_prf_chain", "from": "prf_addr", "to": "wots_chain", "label": "băm 15 bước", "variant": "default" },
+    { "id": "e_chain_comp", "from": "wots_chain", "to": "wots_comp", "label": "560B tops", "variant": "emphasis" },
+    { "id": "e_comp_merge", "from": "wots_comp", "to": "combine_node", "label": "lá 16B vào stack", "variant": "default" },
+    { "id": "e_th_merge", "from": "treehash", "to": "combine_node", "label": "quản lý stack", "variant": "dashed" },
+    { "id": "e_merge_root", "from": "combine_node", "to": "root_out", "label": "gốc cây", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Quản lý Cây & Ngăn xếp (treehashx1)",
+      "items": [
+        "Top-tree có chiều cao H = 66 / 22 = 3, duyệt qua 8 lá WOTS+",
+        "Ngăn xếp lưu tối đa 3 nút cây trung gian (mỗi nút 16 bytes)",
+        "Trên FPGA, ngăn xếp này là bộ đệm nhỏ điều khiển bởi FSM"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Sinh lá WOTS+ & Bước băm chuỗi",
+      "items": [
+        "prf_addr sinh 35 giá trị bí mật ban đầu bằng SHAKE256",
+        "Vòng lặp thash thực hiện 15 bước băm kế tiếp cho mỗi chuỗi",
+        "thash nén 35 đỉnh chuỗi (560B) thành 1 lá 16B duy nhất"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Kết hợp nút cây thành PK.root",
+      "items": [
+        "Khi 2 nút cùng độ cao gặp nhau trên stack, thash kết hợp thành nút cha",
+        "Sau 8 lá và 7 lần kết hợp nút, giá trị cuối cùng trên đỉnh stack chính là PK.root (16B)"
+      ]
+    }
+  ]
+}

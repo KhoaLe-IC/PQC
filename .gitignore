@@ -1,0 +1,7 @@
+# Ignore independent subproject repositories
+WOTS_Engine/
+
+# Obsidian local cache & workspace state
+.obsidian/workspace.json
+.obsidian/cache/
+.obsidian/indexed

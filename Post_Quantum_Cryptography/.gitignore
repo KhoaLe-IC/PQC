@@ -1,0 +1,53 @@
+# ==============================================================================
+# Git Ignore for Post_Quantum_Cryptography Project
+# ==============================================================================
+
+# --- Quartus Prime / Intel FPGA Artifacts ---
+hardware/**/db/
+hardware/**/incremental_db/
+hardware/**/output_files/
+hardware/**/simulation/
+hardware/**/*.qws
+hardware/**/*.rpt
+hardware/**/*.done
+hardware/**/*.smsg
+hardware/**/*.summary
+hardware/**/*.jdi
+hardware/**/*.pin
+hardware/**/*.sof
+hardware/**/*.pof
+hardware/**/*.chg
+hardware/**/*.htm
+
+# --- C / C++ Compilation & Test Artifacts ---
+*.o
+*.a
+*.so
+*.dylib
+*.out
+software/**/test/fors
+software/**/test/spx
+software/**/test/benchmark
+software/**/PQCgenKAT_sign
+software/**/PQCsignKAT_*.req
+software/**/PQCsignKAT_*.rsp
+
+# --- Office & Document Lock Files ---
+~$*.docx
+~$*.pptx
+~$*.xlsx
+
+# --- Redundant Archive Files ---
+*.zip
+*.tar.gz
+*.tgz
+
+# --- Python Cache ---
+__pycache__/
+*.py[cod]
+*$py.class
+
+# --- OS Metadata ---
+.DS_Store
+Thumbs.db
+desktop.ini

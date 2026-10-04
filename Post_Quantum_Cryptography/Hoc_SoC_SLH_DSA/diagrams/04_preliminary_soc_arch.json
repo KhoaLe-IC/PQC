@@ -1,0 +1,179 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Kiến trúc SoC Sơ bộ cho Khối SPHINCS+ KeyGen",
+    "quality_profile": "showcase",
+    "viewBox": [1000, 520]
+  },
+  "components": [
+    {
+      "id": "cpu",
+      "type": "external",
+      "label": "CPU Firmware",
+      "sublabel": "Yêu cầu KeyGen & Ghép khóa",
+      "pos": [40, 140],
+      "size": [140, 70],
+      "tag": "RISC-V / ARM"
+    },
+    {
+      "id": "bus_if",
+      "type": "frontend",
+      "label": "Giao diện IP (Bus IF)",
+      "sublabel": "AXI4-Lite / APB Regs",
+      "pos": [240, 140],
+      "size": [140, 70],
+      "tag": "CSR & Mailbox"
+    },
+    {
+      "id": "ctrl",
+      "type": "backend",
+      "label": "Bộ điều khiển FSM",
+      "sublabel": "FSM điều phối sinh root",
+      "pos": [450, 140],
+      "size": [150, 70],
+      "tag": "Master FSM"
+    },
+    {
+      "id": "adrs",
+      "type": "security",
+      "label": "Địa chỉ & Bộ đếm",
+      "sublabel": "Bộ sinh ADRS FIPS 205",
+      "pos": [720, 140],
+      "size": [150, 70],
+      "tag": "Address Gen"
+    },
+    {
+      "id": "buf",
+      "type": "database",
+      "label": "Bộ đệm Chuỗi & Nút",
+      "sublabel": "RAM chuỗi WOTS & Stack",
+      "pos": [450, 290],
+      "size": [150, 70],
+      "tag": "Scratchpad"
+    },
+    {
+      "id": "hash",
+      "type": "backend",
+      "label": "Lõi SHAKE256",
+      "sublabel": "Datapath Keccak-f[1600]",
+      "pos": [720, 290],
+      "size": [150, 70],
+      "tag": "Tái sử dụng"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "SPHINCS+ KeyGen Hardware IP Core",
+      "wraps": ["bus_if", "ctrl", "adrs", "buf", "hash"]
+    }
+  ],
+  "connections": [
+    {
+      "id": "cpu-to-if",
+      "from": "cpu",
+      "to": "bus_if",
+      "label": "seed & lệnh",
+      "variant": "emphasis"
+    },
+    {
+      "id": "if-to-ctrl",
+      "from": "bus_if",
+      "to": "ctrl",
+      "label": "khởi động FSM",
+      "variant": "default"
+    },
+    {
+      "id": "ctrl-to-adrs",
+      "from": "ctrl",
+      "to": "adrs",
+      "label": "cập nhật địa chỉ",
+      "variant": "default"
+    },
+    {
+      "id": "ctrl-to-buf",
+      "from": "ctrl",
+      "to": "buf",
+      "label": "quản lý đệm",
+      "variant": "default",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDy": 24
+    },
+    {
+      "id": "adrs-to-hash",
+      "from": "adrs",
+      "to": "hash",
+      "label": "ADRS 32B",
+      "variant": "security",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "labelDy": 24
+    },
+    {
+      "id": "buf-to-hash",
+      "from": "buf",
+      "to": "hash",
+      "label": "chuỗi WOTS & lá",
+      "variant": "emphasis",
+      "labelDy": -14
+    },
+    {
+      "id": "hash-to-buf",
+      "from": "hash",
+      "to": "buf",
+      "label": "lưu giá trị băm",
+      "variant": "default",
+      "labelDy": 14
+    },
+    {
+      "id": "hash-to-if",
+      "from": "hash",
+      "to": "bus_if",
+      "label": "PK.root 16B",
+      "variant": "emphasis",
+      "fromSide": "bottom",
+      "toSide": "bottom",
+      "via": [[795, 410], [310, 410]],
+      "labelDy": 10
+    },
+    {
+      "id": "if-to-cpu",
+      "from": "bus_if",
+      "to": "cpu",
+      "label": "root & done",
+      "variant": "emphasis",
+      "fromSide": "top",
+      "toSide": "top",
+      "via": [[310, 80], [110, 80]],
+      "labelDy": -10
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Phân chia Trách nhiệm CPU & IP Core",
+      "items": [
+        "CPU nhận seed ngẫu nhiên, cấu hình IP Core qua thanh ghi CSR và nhận lại PK.root",
+        "CPU tự thực hiện ghép khóa SK và PK sau khi phần cứng hoàn tất tính toán root"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Bộ điều khiển FSM & Quản lý Địa chỉ",
+      "items": [
+        "Master FSM điều phối tuần tự 8 lá WOTS+ và các bước nén trên cây Merkle",
+        "Bộ sinh ADRS cập nhật liên tục các trường layer, tree address, keypair, hash address"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Tái sử dụng Lõi Băm SHAKE256",
+      "items": [
+        "Toàn bộ PRF, sinh chuỗi WOTS, nén lá và kết hợp nút đều chia sẻ chung một khối Keccak-f[1600]",
+        "Bộ đệm Scratchpad lưu trữ giá trị chuỗi trung gian và ngăn xếp cây Merkle"
+      ]
+    }
+  ]
+}

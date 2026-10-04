@@ -1,0 +1,65 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Luồng thực thi KeyGen trong mã nguồn C",
+    "quality_profile": "showcase"
+  },
+  "lanes": [
+    { "id": "seed_lane", "label": "Khởi tạo & Phân tách Seed" },
+    { "id": "calc_lane", "label": "Tính toán Top-Tree Root" },
+    { "id": "key_lane", "label": "Tổng hợp Cặp khóa (SK & PK)" }
+  ],
+  "phases": [
+    { "id": "p_seed", "label": "1. Khởi tạo Seed", "fromCol": 0, "toCol": 1 },
+    { "id": "p_root", "label": "2. Tính Top-Tree Root", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "p_keys", "label": "3. Đóng gói Khóa", "fromCol": 4, "toCol": 5, "variant": "dashed" }
+  ],
+  "groups": [
+    { "id": "g_seed", "label": "Nguồn ngẫu nhiên & Phân rã", "lane": "seed_lane", "fromCol": 0, "toCol": 1 },
+    { "id": "g_root", "label": "Cây con Merkle trên cùng", "lane": "calc_lane", "fromCol": 2, "toCol": 3, "variant": "emphasis" },
+    { "id": "g_keys", "label": "Định dạng khóa FIPS 205", "lane": "key_lane", "fromCol": 4, "toCol": 5, "variant": "security" }
+  ],
+  "mainPath": ["rng", "copy", "root_calc", "root_out", "sk_out"],
+  "nodes": [
+    { "id": "rng", "lane": "seed_lane", "col": 0, "type": "security", "label": "randombytes()", "sublabel": "Sinh 3n-byte seed (48B)", "tag": "Entropy", "width": 140 },
+    { "id": "copy", "lane": "seed_lane", "col": 1, "type": "backend", "label": "Phân tách Seed", "sublabel": "SK.seed, SK.prf, PK.seed", "tag": "3x 16B", "width": 140 },
+    { "id": "root_calc", "lane": "calc_lane", "col": 2, "type": "backend", "label": "merkle_gen_root", "sublabel": "Tính gốc top-tree (H=3)", "tag": "8 lá WOTS", "width": 140 },
+    { "id": "root_out", "lane": "calc_lane", "col": 3, "type": "database", "label": "PK.root", "sublabel": "Gốc cây n-byte (16B)", "tag": "Top Root", "width": 140 },
+    { "id": "pk_out", "lane": "key_lane", "col": 4, "type": "frontend", "label": "Public Key (PK)", "sublabel": "PK.seed || PK.root", "tag": "32 Bytes", "width": 140 },
+    { "id": "sk_out", "lane": "key_lane", "col": 5, "type": "security", "label": "Secret Key (SK)", "sublabel": "SK.seed || SK.prf || PK", "tag": "64 Bytes", "width": 140 }
+  ],
+  "edges": [
+    { "id": "rng-copy", "from": "rng", "to": "copy", "label": "48B seed", "variant": "security" },
+    { "id": "copy-root", "from": "copy", "to": "root_calc", "label": "PK.seed, SK.seed", "variant": "emphasis" },
+    { "id": "root-val", "from": "root_calc", "to": "root_out", "label": "tính xong", "variant": "default" },
+    { "id": "root-pk", "from": "root_out", "to": "pk_out", "label": "ghép PK", "variant": "default" },
+    { "id": "root-sk", "from": "root_out", "to": "sk_out", "label": "ghép SK", "variant": "emphasis" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Phân tách Seed ngẫu nhiên",
+      "items": [
+        "randombytes cấp 48 bytes ngẫu nhiên (n=16)",
+        "Chia thành 3 phần 16B: SK.seed (sinh bí mật), SK.prf (băm ngẫu nhiên), PK.seed (công khai)"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Tính toán Merkle Top-Tree Root",
+      "items": [
+        "merkle_gen_root duyệt 8 lá WOTS+ ở tầng cao nhất (Layer 21)",
+        "Thu được PK.root (16B) đại diện cho đỉnh toàn bộ cấu trúc siêu cây (hypertree)"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Cấu trúc khóa đầu ra",
+      "items": [
+        "Public Key (PK) = PK.seed (16B) || PK.root (16B) -> Tổng cộng 32 Bytes",
+        "Secret Key (SK) = SK.seed (16B) || SK.prf (16B) || PK.seed (16B) || PK.root (16B) -> Tổng cộng 64 Bytes"
+      ]
+    }
+  ]
+}
