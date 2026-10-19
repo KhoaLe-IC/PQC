@@ -1,0 +1,3 @@
+[submodule "sphincsplus-dev"]
+	path = software/sphincsplus-dev
+	url = https://github.com/quannguyen247/sphincsplus-dev.git

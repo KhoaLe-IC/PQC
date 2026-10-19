@@ -5,3 +5,55 @@ WOTS_Engine/
 .obsidian/workspace.json
 .obsidian/cache/
 .obsidian/indexed
+
+# Local editor state
+.obsidian/workspace-mobile.json
+.vscode/
+.idea/
+
+# Python and simulation outputs
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.vcd
+*.fst
+*.wlf
+work/
+
+# Compiler outputs
+*.o
+*.a
+*.so
+*.dylib
+*.out
+
+# FPGA build directories; preserve source projects and constraints
+**/db/
+**/incremental_db/
+**/output_files/
+**/.Xil/
+**/*.runs/
+**/*.sim/
+*.qws
+*.sof
+*.pof
+*.bit
+*.jou
+
+# LaTeX intermediate files
+*.aux
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.toc
+*.log
+
+# Local credentials and operating-system metadata
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.DS_Store
+Thumbs.db
+~$*

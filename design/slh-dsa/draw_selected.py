@@ -1,0 +1,73 @@
+from pathlib import Path
+from html import escape
+P=Path(__file__).parent
+s=['<svg xmlns="http://www.w3.org/2000/svg" width="2200" height="1760" viewBox="0 0 2200 1760"><defs><marker id="a" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto-start-reverse"><path d="M0,0 L8,4.5 L0,9" fill="none" stroke="context-stroke" stroke-width="1.6"/></marker></defs><rect width="2200" height="1760" fill="#f4f8fc"/><g font-family="DejaVu Sans,sans-serif">']
+def txt(x,y,t,z=19,c='#193248',bold=False):s.append(f'<text x="{x}" y="{y}" font-size="{z}" fill="{c}" font-weight="'+('bold' if bold else 'normal')+'">'+escape(t)+'</text>')
+def box(x,y,w,h,t,ls=(),fill='#e4f0fc'):
+ s.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="10" fill="{fill}" stroke="#58758d" stroke-width="2"/>');txt(x+16,y+30,t,22,bold=True)
+ for i,l in enumerate(ls):txt(x+16,y+61+i*27,l,18)
+def panel(x,y,w,h,t):
+ s.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="14" fill="white" stroke="#abc0d1" stroke-width="2"/>');txt(x+20,y+34,t,26,bold=True)
+def wire(pts,c='#267aab',double=False,dash=False):
+ s.append('<polyline points="'+' '.join(f'{x},{y}' for x,y in pts)+f'" fill="none" stroke="{c}" stroke-width="3" marker-end="url(#a)"'+(' marker-start="url(#a)"' if double else '')+(' stroke-dasharray="8 6"' if dash else '')+'/>')
+txt(40,48,'SLH-DSA IP • FSM phân cấp + một SHAKE256 dùng chung',35,bold=True)
+txt(40,83,'Kiến trúc được chọn để triển khai • Tham khảo SPHINCSLET / Huang / Jang • Các phần điều chỉnh được ghi rõ',20)
+panel(30,110,2140,310,'A  /  SoC — CPU điều khiển, DMA vận chuyển, IP thực thi SLH-DSA')
+box(70,175,340,90,'CPU',['Firmware / driver / status'])
+box(505,175,360,90,'ROM / program RAM',['Firmware và stack CPU'])
+box(960,175,370,90,'Data memory',['Message, keys, signature'])
+box(1510,175,600,90,'DMA',['Memory master + RX/TX streams'])
+box(70,315,1260,60,'SYSTEM BUS / INTERCONNECT — AXI là lựa chọn đề xuất',fill='#dcecf6')
+for x in [240,685,1145]:wire([(x,265),(x,315)],double=True)
+wire([(1750,265),(1750,290),(1260,290),(1260,315)],double=True)
+box(1510,315,600,80,'SLH-DSA IP',['CSR slave • Stream input/output • IRQ'],fill='#ddf4e8')
+wire([(1330,345),(1510,345)],double=True);txt(1375,334,'CSR',17)
+wire([(1940,265),(1940,315)],double=True);txt(1965,292,'RX / TX',17)
+panel(30,445,2140,1000,'B  /  Bên trong IP — controllers dùng chung datapath, không có hash core riêng cho từng thuật toán')
+box(70,515,390,165,'BUS / STREAM WRAPPER',['CSR: command, parameter, start','RX/TX FIFO; length counters','status / verify result / IRQ','ready / valid / backpressure'],fill='#ddf4e8')
+box(70,735,390,155,'TOP JOB CONTROLLER',['KeyGen / Sign / Verify dispatch','Load → Execute → Drain → Done','Kiểm tra lệnh / độ dài / lỗi','Điều phối các FSM con'],fill='#fff0d7')
+wire([(265,680),(265,735)],'#b87918',dash=True)
+# hierarchical functional controls
+s.append('<rect x="510" y="515" width="760" height="375" rx="12" fill="#fffaf0" stroke="#c99b47" stroke-width="2"/>')
+txt(530,547,'HIERARCHICAL ALGORITHM CONTROL',23,'#835a1b',True)
+box(535,580,345,125,'Pre / Post FSM',['M′ framing; R / digest parsing','Signature parse / pack','Điều khiển 2 lượt đọc M′'],fill='#fff0d7')
+box(905,580,340,125,'FORS FSM',['Indices, leaf / auth path','Tree traversal / roots','FORS pk compression'],fill='#fff0d7')
+box(535,730,345,135,'XMSS / HT FSM',['Layer / tree / leaf counters','TreeHash / auth path folding','Gọi WOTS+; chuyển tầng'],fill='#fff0d7')
+box(905,730,340,135,'WOTS+ FSM',['base-w + checksum','PRF secret / chain iterations','pk compression / sig capture'],fill='#fff0d7')
+wire([(460,812),(485,812),(485,700),(510,700)],'#b87918',double=True,dash=True)
+box(1390,515,720,165,'CONTEXT + ADRS + HASH COMMAND CONTROL',['Parameter set: n, h, d, h′, a, k; counters','ADRS: layer / tree / type / chain / hash / node','Opcode: PRF, F, H, T_l, PRFmsg, Hmsg','start / length / iterations; response → active FSM'],fill='#fff0d7')
+wire([(1270,620),(1390,620)],'#b87918',double=True,dash=True);txt(1285,599,'command',16,'#986018')
+# main data path
+box(510,950,380,165,'INPUT MUX + FORMATTER',['Chọn RAM / RX / feedback','Ghép seed, ADRS, payload','Output length / byte order','Framing tùy SHAKE interface'])
+box(1000,950,360,165,'SHAKE ADAPTER',['Handshake, init, completion','Absorb / squeeze sequencing','Padding: cần kiểm tra core','Không giả định bus width'])
+box(1470,950,360,165,'SHAKE256 CORE',['IP hiện có của bạn','Một core dùng chung','Không vẽ lại Keccak RTL','Latency / interface: TBD'],fill='#ddf4e8')
+box(1920,950,190,165,'RESULT',['Register / valid','Hash output','Tag / owner'],fill='#ddf4e8')
+wire([(890,1030),(1000,1030)]);wire([(1360,1030),(1470,1030)]);wire([(1830,1030),(1920,1030)])
+# control to backend, outside of boxes
+wire([(1750,680),(1750,760),(1320,760),(1320,950)],'#b87918',dash=True)
+txt(1415,743,'Hash request / control',17,'#986018')
+wire([(2110,1030),(2140,1030),(2140,705),(1990,705),(1990,680)],'#b87918',dash=True)
+txt(1830,732,'done / result valid',17,'#986018')
+# local feedback result to mux - no memory traffic per chain step if register eligible
+wire([(2025,1115),(2025,1160),(700,1160),(700,1115)])
+txt(1090,1147,'LOCAL FEEDBACK — kết quả F → bước chain tiếp theo',18)
+# common memory fabric below feedback
+box(510,1240,1600,60,'LOCAL DATA FABRIC + MEMORY ARBITRATION — read / write / ownership',fill='#dcecf6')
+wire([(700,1240),(700,1195),(550,1195),(550,1115)])
+txt(530,1221,'RAM → operands',16)
+wire([(2070,1115),(2070,1240)]);txt(1850,1221,'result → RAM / TX staging',16)
+box(70,950,390,350,'LOCAL MEMORY / CONTEXT',['SK.seed / SK.prf / PK.seed','PK.root; R; digest; indices','Tree stack: node / height / index','Auth paths / WOTS pk staging','RX/TX staging; RAM manager','','BRAM size / ports: chưa chốt','M′ replay: DMA hoặc message RAM'],fill='#eee6fc')
+wire([(460,1270),(510,1270)],double=True)
+# wrapper IO to memory fabric via left side corridor
+wire([(90,680),(90,705),(48,705),(48,1335),(590,1335),(590,1300)],double=True)
+txt(105,1363,'Wrapper RX/TX ↔ local staging',18)
+txt(510,1390,'FSM điều khiển truy cập RAM và hash; formatter không thực thi FORS/WOTS+/XMSS.',18)
+txt(510,1420,'Xanh: dữ liệu   •   Cam nét đứt: điều khiển / completion   •   Tím: lưu trữ   •   ↔: giao tiếp hai chiều',18)
+panel(30,1470,2140,220,'C  /  Các luồng thực thi trên cùng datapath')
+txt(65,1540,'KEYGEN',20,bold=True);txt(270,1540,'Seeds → WOTS+ / XMSS cây tầng cao nhất → PK.root → xuất SK / PK',20)
+txt(65,1582,'SIGN',20,bold=True);txt(270,1582,'PRFmsg → R → Hmsg → FORS → XMSS / HT (WOTS+ + auth paths) → chữ ký',20)
+txt(65,1624,'VERIFY',20,bold=True);txt(270,1624,'Hmsg → FORS pkFromSig → XMSS / HT root reconstruction → so PK.root → status',20)
+txt(65,1664,'Message replay và bộ nhớ nội bộ cần hợp đồng cụ thể với DMA; DONE phải phân biệt tính toán xong và dữ liệu đã chuyển xong.',18)
+txt(40,1720,'Tham khảo: SPHINCSLET Fig.1 / Fig.3 / §5.2; Huang Fig.3–5; Jang Fig.7–9. Một core và feedback là điều chỉnh đề xuất.',18)
+txt(40,1750,'Kiến trúc chức năng, chưa phải RTL / timing đã kiểm chứng. SHAKE parameter set; Pure / prehash; RAM; CSR; reset / zeroization cần đặc tả.',17)
+s.append('</g></svg>');(P/'slh-dsa-selected.svg').write_text(''.join(s))

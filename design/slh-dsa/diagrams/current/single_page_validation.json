@@ -1,0 +1,14 @@
+{
+  "one_page": true,
+  "native_cells": 145,
+  "xml_reparsed": true,
+  "all_references_valid": true,
+  "geometry": [
+    {
+      "page": "SLH-DSA \u00b7 SoC + IP + FSM",
+      "blocks": 43,
+      "connectors": 52,
+      "unrelated_block_crossings": []
+    }
+  ]
+}

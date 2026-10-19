@@ -1,0 +1,43 @@
+"""Concise module labels; detailed responsibilities live in architecture notes."""
+BODIES = {
+'cpu': ('Submit jobs and configure DMA.', 'Handle replay and completion.'),
+'rom': ('Store firmware and driver code.',),
+'program': ('Store firmware and runtime data.',),
+'sysram': ('Store job inputs and outputs.', 'Keep replay inputs unchanged.'),
+'systemram': ('Store job inputs and outputs.', 'Keep replay inputs unchanged.'),
+'dma': ('Move data between RAM and IP.', 'Expose AXI4 control registers.'),
+'soc-ip': ('Execute SLH-DSA-SHAKE-128f.', 'Support KeyGen, Sign and Verify.'),
+'ip': ('Execute SLH-DSA in hardware.', 'Share one SHAKE256 core.'),
+'hostcontract': (
+'CPU submits jobs and configures DMA; the IP executes SLH-DSA.',
+'Sign requests two passes over identical message/context bytes.',
+'The driver restarts MM2S when the IP requests replay.',
+'Consume output only after IP completion and the relevant DMA completion.',
+'Verify returns valid/ok status; an invalid signature is distinct from a fault.'),
+'scope': (
+'Define program-memory implementation, reset vector and startup loading.',
+'Choose bus/stream widths, CSR offsets, clocks, reset and IRQ/polling.',
+'Define input ordering, TLAST/TKEEP, stalls, replay and abort behavior.',
+'Inspect SHAKE ports, padding ownership, byte order and absorb/squeeze.',
+'Size RAM regions, staging buffers and memory ports; define lifetimes.',
+'128f fixed: PK 32 B, SK 64 B, signature 17,088 B; define randomness and key clearing.'),
+'top': ('Select KeyGen, Sign or Verify.', 'Coordinate engines, replay and I/O.'),
+'msg': ('Compute R for Sign and job digests.', 'Extract FORS and tree indices.'),
+'compare': ('Compare the root with PK.root.', 'Return the verification result.'),
+'fors': ('Process 33 FORS trees of height 6.', 'Own tree control and local ADRS.'),
+'xmss': ('Process height-3 XMSS trees.', 'Control one tree and invoke WOTS.'),
+'wots': ('Process 35 WOTS chains with w = 16.', 'Own chain control and local ADRS.'),
+'formatter': ('Assemble hash input bytes.', 'Select prefixes and payloads.'),
+'adapter': ('Translate the SHAKE core protocol.', 'Control fresh hashes and output.'),
+'shake': ('Run the existing SHAKE256 IP.', 'Core capabilities need inspection.'),
+'result': ('Route hashes to their requester.', 'Hold results during stalls.'),
+'ram': ('Store tree work and staged data.', 'Capacity and ports remain open.'),
+'context': ('Store keys and job state.', 'Logical view; RTL placement is open.'),
+}
+TITLES = {
+'hash-service':'SHARED HASH ARBITER',
+'fabric':'LOCAL MEMORY SERVICE',
+'wrapper':'SOC WRAPPER · AXI4 CSR + AXI4-STREAM RX/TX',
+'sysbus':'AXI4',
+'context':'KEY / JOB-STATE STORAGE',
+}

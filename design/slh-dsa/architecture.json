@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "SLH-DSA SoC — proposed integration",
+    "subtitle": "CPU configures jobs; DMA transfers data; IP executes SLH-DSA",
+    "quality_profile": "showcase",
+    "visual_preset": "blueprint",
+    "legend": {
+      "mode": "hidden"
+    },
+    "viewBox": [
+      1440,
+      780
+    ]
+  },
+  "components": [
+    {
+      "id": "cpu",
+      "type": "backend",
+      "label": "CPU",
+      "sublabel": "Driver / cấu hình",
+      "pos": [
+        100,
+        80
+      ],
+      "size": [
+        350,
+        110
+      ]
+    },
+    {
+      "id": "rom",
+      "type": "database",
+      "label": "Program memory",
+      "sublabel": "Firmware / stack",
+      "pos": [
+        550,
+        80
+      ],
+      "size": [
+        350,
+        110
+      ]
+    },
+    {
+      "id": "ram",
+      "type": "database",
+      "label": "Data memory",
+      "sublabel": "Message / key / signature",
+      "pos": [
+        1000,
+        80
+      ],
+      "size": [
+        350,
+        110
+      ]
+    },
+    {
+      "id": "bus",
+      "type": "messagebus",
+      "label": "SYSTEM INTERCONNECT",
+      "sublabel": "AXI đề xuất; control + memory traffic",
+      "pos": [
+        100,
+        310
+      ],
+      "size": [
+        1250,
+        110
+      ]
+    },
+    {
+      "id": "dma",
+      "type": "backend",
+      "label": "DMA",
+      "sublabel": "Memory ↔ streams",
+      "pos": [
+        100,
+        540
+      ],
+      "size": [
+        350,
+        110
+      ]
+    },
+    {
+      "id": "ip",
+      "type": "security",
+      "label": "SLH-DSA IP",
+      "sublabel": "Full algorithm; SHAKE256 dùng chung",
+      "pos": [
+        1000,
+        540
+      ],
+      "size": [
+        350,
+        110
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "from": "cpu",
+      "to": "bus",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight"
+    },
+    {
+      "from": "rom",
+      "to": "bus",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight"
+    },
+    {
+      "from": "ram",
+      "to": "bus",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight"
+    },
+    {
+      "from": "bus",
+      "to": "dma",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight"
+    },
+    {
+      "from": "bus",
+      "to": "ip",
+      "fromSide": "bottom",
+      "toSide": "top",
+      "route": "straight"
+    },
+    {
+      "from": "dma",
+      "to": "ip",
+      "label": "RX / TX streams",
+      "labelDy": -22,
+      "route": "straight"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Scope",
+      "items": [
+        "IP: KeyGen / Sign / Verify proposal. CPU: driver.",
+        "Detailed internal structure: companion SVG / PNG."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Open decisions",
+      "items": [
+        "SHAKE interface and parameter set remain to be checked.",
+        "Bus / RAM / timing are design choices, not measured results."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "native_editable_pages": 3,
+  "pages": [
+    {
+      "page": "01 \u00b7 SoC integration",
+      "blocks": 6,
+      "connectors": 8,
+      "unrelated_block_crossings": []
+    },
+    {
+      "page": "02 \u00b7 Accelerator architecture",
+      "blocks": 15,
+      "connectors": 21,
+      "unrelated_block_crossings": []
+    },
+    {
+      "page": "03 \u00b7 Controller FSM",
+      "blocks": 9,
+      "connectors": 9,
+      "unrelated_block_crossings": []
+    }
+  ],
+  "xml_reparsed": true,
+  "unique_ids_per_page": true,
+  "references_valid": true,
+  "embedded_bitmap_nodes": 0
+}

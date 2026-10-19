@@ -1,0 +1,28 @@
+{
+  "repository": "https://github.com/quannguyen247/keccak-mlkem",
+  "commit": "ba2f2e0748f144f6d86954d92253bfa5ebea4f02",
+  "downloaded": "2026-10-19",
+  "import": "Unmodified tracked-file snapshot; no nested Git repository.",
+  "sha256": {
+    ".gitattributes": "3936a5d9de417f2251e227de698bcad5f83fe6ce15543d22bccc99b90aa0a3d5",
+    ".gitignore": "278e65e9692684eb57943c98ed151b3cb90c6c83fcec2d0b8e1f5528487e31c0",
+    "Implementation/SHAKE256.xpr": "52d6060d482fe0be989624f88c52cd0e7c97db257dd98a4a32e0c4aeaf5d2e92",
+    "Implementation/constraint/keccak.xdc": "598ecb3a8b608a3a2948a744d2ee0a575487b6174fddd6301106133787223f70",
+    "Implementation/rtl/modules/keccak_chi_iota_stage.v": "f654341d03e9e63ece7264e9f45e2ab096bbcdd33b666119a759a85c630b29fe",
+    "Implementation/rtl/modules/keccak_pad_block.v": "ac1720da58c031926acff79e78be12c8678df20b515b08185357ee3773883e09",
+    "Implementation/rtl/modules/keccak_permutation_pipeline.v": "31554a8f9e7ea93754bb7e1f74dead3b9ec2817063fe647fbe6c70bb0c301307",
+    "Implementation/rtl/modules/keccak_sponge.v": "6e8082489534c0e8faa889be6b6c93511035b52a7ed46faf749e3439e0a5e5b6",
+    "Implementation/rtl/modules/keccak_theta_rho_pi_stage.v": "86e60166e7423cca4f0267a57313ddf01f06649f03f50a0964f9c6935dd6485b",
+    "Implementation/rtl/modules/shake256_pad_block.v": "21cd9317be775e0e97f05c84c91d20229161716f8cc916205f424b88ffbd6151",
+    "Implementation/rtl/modules/shake256_sponge.v": "d6ac14096815ad816c233210bfa34063825dfd9af2196b4c7cf4e65bc9008d32",
+    "Implementation/rtl/utils/keccak_defs.vh": "69b62e67b63b6e1a4764a1189e5ef0b87a4b0fec2fde0a1b0f1a84a7f29ceeca",
+    "Implementation/rtl/utils/keccak_funcs.vh": "6e980644407775cfa2f44b73354e643fc68d0b401d4a6332713ebaca139d3a39",
+    "Implementation/testbench/tb_keccak_pad_block.sv": "3fb7faa72b0a1975399f37b8374152cfd9f49ff1fea9e01ef8c936409341efc5",
+    "Implementation/testbench/tb_keccak_sponge.sv": "5435244fee370dde0fc8388dd9018f3192abcbf2d749620a71239b2e21f5f47f",
+    "Implementation/testbench/tb_permutation.sv": "4d216c643acec5b5ecbad749842232c69c777c20625ff6d8605ee4b59b3c5e3b",
+    "Implementation/testbench/tb_shake256_top.sv": "ad8caedc791fdb7c0b747008297203f048ed98839f70f2b7fdaf51a6bc3dfffa",
+    "Implementation/vector/test_vectors.py": "19a5ebfb9ff2c5e14c5db4eaba096f54fbd488c0c96263654ecab5aff80e8d9a",
+    "LICENSE": "8d75edcdfc121bbec6095f9c6a04f533a782b8c1349e70b07bbd18a7aecdfcb0",
+    "README.md": "16221d86ef9b103ca013c0c426eeea05b2a7b7f6d64b88644d045c4bd0941080"
+  }
+}

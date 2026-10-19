@@ -1,0 +1,3 @@
+warning: [W-EDGE-CROSS] edges 'done-idle' and 'execute-fault' cross (fix: add waypoints to one edge or reroute it so the paths do not cross)
+0 error(s), 1 warning(s)
+score: 10 (0 through-vertex, 1 crossings, 0 overlaps)

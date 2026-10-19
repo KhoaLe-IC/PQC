@@ -1,0 +1,80 @@
+{
+  "date": "2026-10-19",
+  "moves": [
+    {
+      "from": "Post_Quantum_Cryptography/docs/spec_architecture/diagram/editable",
+      "to": "design/slh-dsa/diagrams/current"
+    },
+    {
+      "from": "Post_Quantum_Cryptography/docs/spec_architecture/diagram",
+      "to": "docs/archive/diagram-references"
+    },
+    {
+      "from": "Post_Quantum_Cryptography/docs/spec_architecture",
+      "to": "docs/archive/keygen-integration"
+    },
+    {
+      "from": "Post_Quantum_Cryptography/docs/papers",
+      "to": "docs/references/papers"
+    },
+    {
+      "from": "Post_Quantum_Cryptography/docs/standards",
+      "to": "docs/references/standards"
+    },
+    {
+      "from": "Post_Quantum_Cryptography/docs/reports",
+      "to": "docs/reports"
+    },
+    {
+      "from": "Post_Quantum_Cryptography/Hoc_SoC_SLH_DSA",
+      "to": "learning/slh-dsa"
+    },
+    {
+      "from": "Post_Quantum_Cryptography/hardware",
+      "to": "hardware"
+    },
+    {
+      "from": "Post_Quantum_Cryptography/software",
+      "to": "software"
+    },
+    {
+      "from": "Post_Quantum_Cryptography/README.md",
+      "to": "docs/README.md"
+    },
+    {
+      "from": "Post_Quantum_Cryptography/.gitignore",
+      "to": "docs/archive/legacy-project.gitignore"
+    },
+    {
+      "from": "_templates",
+      "to": "templates"
+    },
+    {
+      "from": "Note_Design.md",
+      "to": "docs/notes/design-notes.md"
+    },
+    {
+      "from": "AI_THINKING_PARTNER_GUIDE.md",
+      "to": "docs/ai/AI_THINKING_PARTNER_GUIDE.md"
+    },
+    {
+      "from": "AI_EVIDENCE_GUIDELINES.md",
+      "to": "docs/ai/AI_EVIDENCE_GUIDELINES.md"
+    }
+  ],
+  "script_move": {
+    "from": "design/slh-dsa/diagrams/current/*.py",
+    "to": "scripts/diagrams/"
+  },
+  "preserved_nested_repositories": [
+    "WOTS_Engine",
+    "software/sphincsplus-dev"
+  ],
+  "file_count_before_excluding_nested": 302,
+  "additional_moves": [
+    {
+      "from": "docs/references/standards/dorian-amiet-fpga-based-sphincs-implementations-mind.pdf",
+      "to": "docs/references/theses/dorian-amiet-fpga-based-sphincs-implementations-mind.pdf"
+    }
+  ]
+}
