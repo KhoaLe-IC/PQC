@@ -123,3 +123,15 @@ User requested clearer supervisor-facing FSM after agreeing to develop/character
 ### Workflow explanation artifact
 
 User approved improving self-contained workflow explanations and writing a matching design note. FSM_AND_OPERATION_WORKFLOWS.md explains job states, action owners, exit conditions, interfaces, memory lifetimes and proposed overlap. Diagram distinguishes actual job states from algorithm workflow actions; detailed RTL scheduling remains open.
+
+## Confirmed course requirements — 2026-10-19
+
+User supplied course brief and selected Altera Cyclone II / Quartus with Avalon system bus and external SRAM. This supersedes AXI4 for the immediate WOTS course SoC; it does not automatically select the later full-SLH-DSA bus. The DMA/accelerator streaming interface must be specified for the Avalon system; do not assume AXI4-Stream is mandatory or automatically replace it without clarification.
+
+Required: demonstrate parallelism and pipelining; DMA data transfer; external RAM access (SRAM for Altera; DRAM for Xilinx according to course brief); compare against three papers dated 2015 or later; PowerPoint architecture/optimization/pipeline/parallelism presentation and Word report. Defense deadline: 21 November 2026.
+
+User explicitly requires numerical Power–Performance–Area comparisons, not merely architecture differences. Record FPGA/device, operation, parameter set, clock, resource boundary, measurement method and power conditions for each result. Never infer area/power/speedup from architecture alone, equate Intel LE/ALM with Xilinx LUT, or present tool estimates as board measurements. Verify whether each paper reports all PPA dimensions; missing power must remain unavailable, not invented. Parallelism need not mean duplicate SHAKE cores; actual concurrent work and pipeline stages must be demonstrated by timing/simulation and measured results. Concrete implementation remains to be selected.
+
+### Comparison requirement clarification — 2026-10-19
+
+User clarified: numerical performance and hardware resources are mandatory; power is optional. This supersedes interpreting the earlier PPA request as requiring all three metrics in every paper. Missing power no longer disqualifies a source. Matching operation, hash, parameters and measurement boundary still matters. The qualified shortlist and limitations are recorded in [PAPER_COMPARISON_SHORTLIST.md](PAPER_COMPARISON_SHORTLIST.md).
