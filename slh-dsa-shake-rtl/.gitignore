@@ -1,0 +1,9 @@
+/sim/build/
+/sim/vectors/
+/sw/vectors.h
+/sw/wots_kv260_regression_vectors.h
+/xsim.dir/
+*.wdb
+*.vvp
+*.xsa
+*.elf

@@ -24,7 +24,7 @@ for base,dirs,names in os.walk(ROOT):
      if re.match(r'^[a-zA-Z][\w+.-]*:',t) or t.startswith('#'):continue
      dest=unquote(t.split('#',1)[0]);links+=1
      if not (p.parent/dest).exists():
-      target_list=upstream_missing if rel.startswith('hardware/third_party/') else missing
+      target_list=upstream_missing if rel.startswith(('hardware/legacy/third_party/', 'slh-dsa-shake-rtl/rtl/third_party/')) else missing
       target_list.append({'file':rel,'target':raw})
 report={'files_checked':len(files),'local_links_checked':links,'missing_links':missing,'upstream_missing_links':upstream_missing,'files_over_100_MiB':large,'credential_pattern_candidate_paths':sorted(suspect),'nested_repositories_excluded_from_scan':sorted(SKIP & {'WOTS_Engine','sphincsplus-dev'})}
 print(json.dumps(report,indent=2))

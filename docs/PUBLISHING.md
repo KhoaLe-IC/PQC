@@ -1,12 +1,10 @@
 # Publishing the public PQC project
 
-Run Git commands from `PQC-git/`. `PQC-local/` is its sibling and is not part of its working tree.
+Run Git commands from `PQC-git/`. Its sibling `PQC-local/` holds active work and research material. Import selected milestones into the public project.
 
-1. Review `git status` and stage the intended moves after inspection. No staging, commit or push was performed during separation.
-2. Review third-party notices and choose a license for original work.
-3. **Existing Git history may still contain previously tracked PDFs/reports.** Moving those files out of the working tree does not remove them from old commits. Before public release, choose whether to publish reviewed existing history or create a separate clean-history publication copy. History was not rewritten automatically.
-4. The WOTS checkout is at `../PQC-local/checkouts/WOTS_Engine/` and publishes independently. SPHINCS+ is a submodule; its local edits need separate review/commits. A parent commit does not include uncommitted submodule files.
-5. Run `python3 scripts/check_repository.py`, `git diff --check` and the required design checks. Nested repositories/history are outside the checker scope.
-6. Configure the root repository remote and test a fresh recursive clone after publication.
+1. Stage the intended source, tests and documentation. Review `git diff --cached --stat` and `git diff --cached --check`.
+2. Preserve original third-party licenses, upstream revision records and modification notices. Record the license status of first-party work.
+3. Run `python3 scripts/check_repository.py` and the regression commands in the [RTL project README](../slh-dsa-shake-rtl/README.md).
+4. Verify the staged source from a fresh checkout or archive and verify the remote ref after pushing.
 
-An earlier working-file backup exists at `../../PQC-backups/before-reorganization-2026-10-19.tar.gz`. No hardware verification is implied by file organization.
+Previously tracked documents may still appear in older commits. Review repository history separately before making any decision about its retention. The separate WOTS checkout and the SPHINCS+ submodule each have their own Git history.

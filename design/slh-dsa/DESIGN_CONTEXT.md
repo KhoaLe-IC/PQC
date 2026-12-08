@@ -135,3 +135,7 @@ User explicitly requires numerical Power–Performance–Area comparisons, not m
 ### Comparison requirement clarification — 2026-10-19
 
 User clarified: numerical performance and hardware resources are mandatory; power is optional. This supersedes interpreting the earlier PPA request as requiring all three metrics in every paper. Missing power no longer disqualifies a source. Matching operation, hash, parameters and measurement boundary still matters. The qualified shortlist and limitations are recorded in [PAPER_COMPARISON_SHORTLIST.md](PAPER_COMPARISON_SHORTLIST.md).
+
+## Public RTL milestone — 2026-12-08
+
+The user selected a single GitHub project directory for the staged implementation. [`slh-dsa-shake-rtl/`](../../slh-dsa-shake-rtl/README.md) starts with WOTS+ and the SHAKE256 service. FORS, XMSS and the full SLH-DSA controller are planned additions. The published WOTS engine instantiates one SHAKE256 service per configured chain lane and uses service 0 for endpoint compression. SHAKE sharing for the full IP remains a design question.

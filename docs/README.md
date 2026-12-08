@@ -1,5 +1,6 @@
 # Project documentation
 
+- [WOTS+ and SHAKE256 implementation](../slh-dsa-shake-rtl/README.md)
 - [Current design context](../design/slh-dsa/DESIGN_CONTEXT.md)
 - [FSM and operation workflows](../design/slh-dsa/FSM_AND_OPERATION_WORKFLOWS.md)
 - [Reference sources](references/README.md)
